@@ -23,7 +23,7 @@ Dành cho người đọc, giảng viên và hội đồng chấm điểm muốn
 |:---:|---|
 | **1** | **Nguyễn Đoàn Thanh Phong** *(Kazato-ce)* 
 | **2** | **Đặng Thế Tứ** *(dangthetu)* 
-| **3** | **Lê Văn Lộc** *(levanloc)* 
+| **3** | **Lê Văn Lộc** *(lvl-uit)* 
 | **4** | **Phan Minh Quân** *(minhquan1120006)* 
 ---
 
