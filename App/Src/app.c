@@ -337,3 +337,90 @@ void app_gpio_exti_callback(uint16_t GPIO_Pin)
         imu_notify_data_ready();
     }
 }
+
+/* Tự động phanh tránh va chạm né vật cản, giữ xe chạy thẳng*/
+static void app_apply_adas_speed_limit(float *cmd_drive, float *cmd_steer, uint32_t now_ms)
+{
+    /* Các thông số nội bộ gói gọn trong app.c (không cần sửa config.h) */
+    static const float AVOID_STEER_GAIN     = 0.45f;  /* Lực bẻ lái né vật cản (0.0 -> 1.0) */
+    static const float AVOID_CREEP_DRIVE    = 0.22f;  /* Tốc độ bò tối thiểu để vòng qua vật cản */
+    static const float AVOID_MIN_SIDE_CM    = 22.0f;  /* Khoảng trống sườn tối thiểu để cho phép bẻ lái */
+    static const float CORRIDOR_MAX_DIST_CM = 80.0f;  /* Tầm nhận diện 2 bên tường hành lang */
+    static const float CORRIDOR_KP          = 0.012f; /* Hệ số P giữ xe đi giữa 2 tường */
+    static const float CORRIDOR_DEADBAND_CM = 3.0f;   /* Vùng chết sai số khoảng cách 2 bên (cm) */
+    static const float CORRIDOR_MAX_STEER   = 0.35f;  /* Giới hạn góc lái tối đa khi bám hành lang */
+
+    if (!cmd_drive || !cmd_steer) {
+        return;
+    }
+
+    float front_cm = 0.0f;
+    float left_cm  = 0.0f;
+    float right_cm = 0.0f;
+
+    bool front_valid = app_get_clearance_cm(US_FRONT, now_ms, &front_cm);
+    bool left_valid  = app_get_clearance_cm(US_LEFT,  now_ms, &left_cm);
+    bool right_valid = app_get_clearance_cm(US_RIGHT, now_ms, &right_cm);
+
+    /* 1. Chặn bẻ lái đâm ngang nếu tường ở quá sát một bên sườn */
+    if (left_valid && left_cm <= ADAS_SIDE_STOP_CM && *cmd_steer < 0.0f) {
+        *cmd_steer = 0.0f;
+    }
+    if (right_valid && right_cm <= ADAS_SIDE_STOP_CM && *cmd_steer > 0.0f) {
+        *cmd_steer = 0.0f;
+    }
+
+    /* Chỉ kích hoạt trợ lái khi xe đang chạy tiến */
+    if (*cmd_drive <= 0.0f) {
+        return;
+    }
+
+    /* 2. Vùng nguy hiểm sát vật cản trước (<= ADAS_STOP_DIST_CM) -> Phanh dừng */
+    if (front_valid && front_cm <= ADAS_STOP_DIST_CM) {
+        *cmd_drive = 0.0f;
+        return;
+    }
+
+    /* 3. NÉ VẬT CẢN CHỦ ĐỘNG: Vật cản trước trong vùng ADAS_SLOW_DIST_CM */
+    if (front_valid && front_cm <= ADAS_SLOW_DIST_CM) {
+        float speed_scale = (front_cm - ADAS_STOP_DIST_CM) /
+                            (ADAS_SLOW_DIST_CM - ADAS_STOP_DIST_CM);
+        speed_scale = app_clampf(speed_scale, 0.0f, 1.0f);
+
+        /* Giảm tốc theo khoảng cách nhưng giữ tốc độ bò tối thiểu để lách qua */
+        float scaled_drive = (*cmd_drive) * speed_scale;
+        *cmd_drive = (scaled_drive < AVOID_CREEP_DRIVE) ? AVOID_CREEP_DRIVE : scaled_drive;
+
+        float urgency = 1.0f - speed_scale;
+        float l_clear = left_valid  ? left_cm  : 0.0f;
+        float r_clear = right_valid ? right_cm : 0.0f;
+
+        if ((l_clear > r_clear) && (l_clear > AVOID_MIN_SIDE_CM)) {
+            /* Bên trái thoáng hơn -> bẻ lái sang trái */
+            *cmd_steer -= AVOID_STEER_GAIN * (0.4f + 0.6f * urgency);
+        } else if ((r_clear >= l_clear) && (r_clear > AVOID_MIN_SIDE_CM)) {
+            /* Bên phải thoáng hơn -> bẻ lái sang phải */
+            *cmd_steer += AVOID_STEER_GAIN * (0.4f + 0.6f * urgency);
+        } else {
+            /* Hai bên đều hẹp -> dừng hẳn */
+            *cmd_drive = 0.0f;
+        }
+
+        *cmd_steer = app_clampf(*cmd_steer, -1.0f, 1.0f);
+        return;
+    }
+
+    /* 4. BÁM HÀNH LANG / ĐI GIỮA HAI TƯỜNG (khi phía trước thoáng & không bẻ lái tay) */
+    if (left_valid && right_valid &&
+        left_cm < CORRIDOR_MAX_DIST_CM &&
+        right_cm < CORRIDOR_MAX_DIST_CM &&
+        fabsf(*cmd_steer) < 0.05f) {
+
+        float error_cm = right_cm - left_cm;
+        if (fabsf(error_cm) > CORRIDOR_DEADBAND_CM) {
+            float wall_steer = error_cm * CORRIDOR_KP;
+            *cmd_steer += app_clampf(wall_steer, -CORRIDOR_MAX_STEER, CORRIDOR_MAX_STEER);
+            *cmd_steer = app_clampf(*cmd_steer, -1.0f, 1.0f);
+        }
+    }
+}
