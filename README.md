@@ -12,7 +12,7 @@ Dành cho người đọc, giảng viên và hội đồng chấm điểm muốn
 
 [![YouTube Video Demo](https://img.shields.io/badge/YouTube-XEM%20VIDEO%20DEMO%20THỰC%20TẾ-FF0000?style=for-the-badge&logo=youtube&logoColor=white)](https://www.youtube.com/watch?v=YOUR_VIDEO_ID_HERE)
 &nbsp;&nbsp;&nbsp;&nbsp;
-[![Canva Slide Presentation](https://img.shields.io/badge/Canva-XEM%20SLIDE%20THUYẾT%20TRÌNH-00C4CC?style=for-the-badge&logo=canva&logoColor=white)](https://www.canva.com/design/YOUR_CANVA_LINK_HERE)
+[![Canva Slide Presentation](https://www.canva.com/design/DAHcFgRsazc/iZqIowU9w48-ru2YsseSPA?style=for-the-badge&logo=canva&logoColor=white)](https://www.canva.com/design/YOUR_CANVA_LINK_HERE)
 
 </div>
 ---
